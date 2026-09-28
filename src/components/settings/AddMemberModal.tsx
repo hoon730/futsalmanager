@@ -23,16 +23,12 @@ export function AddMemberModal({ name, onChangeName, onClose, onConfirm }: AddMe
         role="dialog"
         aria-modal="true"
         aria-labelledby="add-member-title"
-        className="w-full max-w-sm rounded-[2.5rem] p-8 relative overflow-hidden"
-        style={{
-          background: "rgba(22,28,22,0.98)",
-          backdropFilter: "blur(20px)",
-          border: "1px solid rgba(13,242,62,0.15)",
-        }}
+        className="w-full max-w-sm rounded-2xl p-6"
+        style={{ background: "rgba(22,28,22,0.98)", border: "1px solid rgba(13,242,62,0.15)" }}
         onClick={(e) => e.stopPropagation()}
       >
-        <h3 id="add-member-title" className="text-lg font-black italic uppercase text-white mb-3">멤버 추가</h3>
-        <p className="text-xs text-white/50 font-bold leading-relaxed mb-5">추가할 멤버 이름을 입력하세요</p>
+        <h3 id="add-member-title" className="text-lg font-black italic uppercase tracking-tighter text-white mb-1">멤버 추가</h3>
+        <p className="text-white/40 text-xs mb-5">추가할 멤버 이름을 입력하세요</p>
         <input
           type="text"
           placeholder="멤버 이름"

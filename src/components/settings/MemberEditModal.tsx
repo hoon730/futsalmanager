@@ -111,12 +111,13 @@ export function MemberEditModal({
               </button>
             ))}
           </div>
-          <p className="text-[10px] text-white/25 mt-2">선택을 다시 누르면 해제됩니다</p>
+          <p className="text-[10px] text-white/25 mt-2">선택을 다시 누르면 해제됩니다 · 팀마다 GK가 고르게 배정되도록 쓰여요</p>
         </div>
 
         {/* 실력 */}
         <div className="mb-5">
           <label className="block text-[10px] font-black uppercase tracking-[0.2em] text-white/40 mb-2">실력</label>
+          <p className="text-[10px] text-white/25 mb-2 -mt-1">팀 간 실력 차가 최소화되도록 팀 배정에 반영돼요</p>
           <div className="flex gap-1 justify-center">
             {[1, 2, 3, 4, 5].map((star) => (
               <button

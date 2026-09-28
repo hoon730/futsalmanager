@@ -32,7 +32,12 @@ const DivisionPage = () => {
 
   const [currentTime, setCurrentTime] = useState('');
   const [currentTeams, setCurrentTeams] = useState<IMember[][] | null>(null);
+  // 재배정("다시 섞기") 직전 결과 — 1단계 되돌리기용
+  const [previousTeams, setPreviousTeams] = useState<IMember[][] | null>(null);
+  const [isDividing, setIsDividing] = useState(false);
   const [showResultModal, setShowResultModal] = useState(false);
+  // 저장 전 재배정(다시 나누기)에서도 직전 결과와 겹치지 않도록 세션 내 누적 회피 페어
+  const [sessionAvoidPairs, setSessionAvoidPairs] = useState<Set<string>>(new Set());
 
   // 참석현황 페이지네이션
   const [activePage, setActivePage] = useState(0);
@@ -369,6 +374,21 @@ const DivisionPage = () => {
     return pairs;
   };
 
+  // 참석 인원 기준 "가장 무난한" 팀 개수 추천 — 팀당 6명(5인제+교체 1명)에 가장 가까운 인원 배분을 우선,
+  // 동률이면 나머지 인원이 적은 쪽을 선택
+  const getRecommendedTeamCount = (attending: number): number => {
+    const IDEAL_TEAM_SIZE = 6;
+    const candidates = [2, 3, 4, 5].filter((n) => attending >= n);
+    if (candidates.length === 0) return 2;
+    return candidates.reduce((best, n) => {
+      const bestDiff = Math.abs(attending / best - IDEAL_TEAM_SIZE);
+      const diff = Math.abs(attending / n - IDEAL_TEAM_SIZE);
+      if (diff < bestDiff) return n;
+      if (diff === bestDiff && attending % n < attending % best) return n;
+      return best;
+    }, candidates[0]);
+  };
+
   // ── 팀 나누기 ──
   const handleDivideTeams = async (teamCount: number) => {
     setShowTeamCountModal(false);
@@ -376,10 +396,26 @@ const DivisionPage = () => {
     const selectedMercs = mercenaries.filter(m => selectedMercenaries.includes(m.id));
     const allParticipants = [...selectedMembers, ...selectedMercs];
     if (allParticipants.length < teamCount) { toast(`최소 ${teamCount}명이 필요합니다`, 'error'); return; }
-    const strictAvoidPairs = getTodayStrictAvoidPairs();
+    setIsDividing(true);
+    // 다음 페인트까지 양보해 "배정 중" 상태가 실제로 화면에 그려지도록 함
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const strictAvoidPairs = new Set([...getTodayStrictAvoidPairs(), ...sessionAvoidPairs]);
     const result = await divideTeamsWithConstraints(allParticipants, teamCount, fixedTeams, teammateHistory, strictAvoidPairs);
+    setIsDividing(false);
     if (!result || !result.teams) { toast('팀 배정에 실패했습니다. 다시 시도해주세요.', 'error'); return; }
+    setPreviousTeams(currentTeams);
     setCurrentTeams(result.teams);
+    setSessionAvoidPairs((prev) => {
+      const next = new Set(prev);
+      result.teams.forEach((team) => {
+        for (let i = 0; i < team.length; i++) {
+          for (let j = i + 1; j < team.length; j++) {
+            next.add([team[i].id, team[j].id].sort().join("-"));
+          }
+        }
+      });
+      return next;
+    });
     setActiveTeamPage(0);
     setShowResultModal(true);
   };
@@ -657,7 +693,7 @@ const DivisionPage = () => {
           팀 개수 선택 모달
       ══════════════════════════════════════ */}
       {showTeamCountModal && createPortal(
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-lg flex items-center justify-center px-6 z-[9999] animate-fade-in" onClick={() => setShowTeamCountModal(false)}>
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-lg flex items-center justify-center px-6 z-[9999] animate-fade-in" onClick={() => !isDividing && setShowTeamCountModal(false)}>
           <div
             className="w-full max-w-sm rounded-[2.5rem] p-8 relative overflow-hidden animate-fade-in"
             style={{ background: 'rgba(22,28,22,0.98)', backdropFilter: 'blur(20px)', border: '1px solid rgba(13,242,62,0.15)' }}
@@ -670,36 +706,55 @@ const DivisionPage = () => {
               <h2 className="text-2xl font-black tracking-tight text-white uppercase italic">팀 개수 설정</h2>
               <p className="text-xs text-white/40 mt-3 font-bold">경기를 진행할 최적의 팀 개수를 선택하세요</p>
             </div>
-            <div className="grid grid-cols-2 gap-4 mb-10">
-              {[2, 3, 4, 5].map(num => (
-                <button
-                  key={num}
-                  onClick={() => handleDivideTeams(num)}
-                  className="relative rounded-[1.5rem] p-6 flex flex-col items-center justify-center transition-all group"
-                  style={{ background: 'rgba(255,255,255,0.05)', border: '2px solid rgba(255,255,255,0.05)' }}
-                  onMouseEnter={e => {
-                    (e.currentTarget as HTMLButtonElement).style.borderColor = '#0DF23E';
-                    (e.currentTarget as HTMLButtonElement).style.background = 'rgba(13,242,62,0.1)';
-                    (e.currentTarget as HTMLButtonElement).style.boxShadow = '0 0 20px rgba(13,242,62,0.2)';
-                    (e.currentTarget.querySelector('.num-text') as HTMLElement).style.color = '#0DF23E';
-                    (e.currentTarget.querySelector('.teams-text') as HTMLElement).style.color = 'rgba(13,242,62,0.8)';
-                  }}
-                  onMouseLeave={e => {
-                    (e.currentTarget as HTMLButtonElement).style.borderColor = 'rgba(255,255,255,0.05)';
-                    (e.currentTarget as HTMLButtonElement).style.background = 'rgba(255,255,255,0.05)';
-                    (e.currentTarget as HTMLButtonElement).style.boxShadow = 'none';
-                    (e.currentTarget.querySelector('.num-text') as HTMLElement).style.color = 'rgba(255,255,255,0.2)';
-                    (e.currentTarget.querySelector('.teams-text') as HTMLElement).style.color = 'rgba(255,255,255,0.1)';
-                  }}
-                >
-                  <span className="num-text text-4xl font-black italic transition-colors" style={{ color: 'rgba(255,255,255,0.2)' }}>{num}</span>
-                  <span className="teams-text text-[9px] mt-2 font-black tracking-[0.2em] uppercase transition-colors" style={{ color: 'rgba(255,255,255,0.1)' }}>TEAMS</span>
-                </button>
-              ))}
-            </div>
+            {isDividing ? (
+              <div className="flex flex-col items-center justify-center gap-4 py-10 mb-2">
+                <div className="loading-spinner" />
+                <p className="text-xs font-black uppercase tracking-widest text-white/40">배정 중...</p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-4 mb-10">
+                {[2, 3, 4, 5].map(num => {
+                  const isRecommended = num === getRecommendedTeamCount(totalAttending);
+                  return (
+                    <button
+                      key={num}
+                      onClick={() => handleDivideTeams(num)}
+                      className="relative rounded-[1.5rem] p-6 flex flex-col items-center justify-center transition-all group"
+                      style={isRecommended
+                        ? { background: 'rgba(13,242,62,0.1)', border: '2px solid rgba(13,242,62,0.5)' }
+                        : { background: 'rgba(255,255,255,0.05)', border: '2px solid rgba(255,255,255,0.05)' }
+                      }
+                      onMouseEnter={e => {
+                        (e.currentTarget as HTMLButtonElement).style.borderColor = '#0DF23E';
+                        (e.currentTarget as HTMLButtonElement).style.background = 'rgba(13,242,62,0.1)';
+                        (e.currentTarget as HTMLButtonElement).style.boxShadow = '0 0 20px rgba(13,242,62,0.2)';
+                        (e.currentTarget.querySelector('.num-text') as HTMLElement).style.color = '#0DF23E';
+                        (e.currentTarget.querySelector('.teams-text') as HTMLElement).style.color = 'rgba(13,242,62,0.8)';
+                      }}
+                      onMouseLeave={e => {
+                        (e.currentTarget as HTMLButtonElement).style.borderColor = isRecommended ? 'rgba(13,242,62,0.5)' : 'rgba(255,255,255,0.05)';
+                        (e.currentTarget as HTMLButtonElement).style.background = isRecommended ? 'rgba(13,242,62,0.1)' : 'rgba(255,255,255,0.05)';
+                        (e.currentTarget as HTMLButtonElement).style.boxShadow = 'none';
+                        (e.currentTarget.querySelector('.num-text') as HTMLElement).style.color = isRecommended ? '#0DF23E' : 'rgba(255,255,255,0.2)';
+                        (e.currentTarget.querySelector('.teams-text') as HTMLElement).style.color = isRecommended ? 'rgba(13,242,62,0.8)' : 'rgba(255,255,255,0.1)';
+                      }}
+                    >
+                      {isRecommended && (
+                        <span className="absolute top-2 right-2 text-[8px] font-black tracking-widest px-1.5 py-0.5 rounded" style={{ backgroundColor: '#0DF23E', color: '#0a150d' }}>
+                          추천
+                        </span>
+                      )}
+                      <span className="num-text text-4xl font-black italic transition-colors" style={{ color: isRecommended ? '#0DF23E' : 'rgba(255,255,255,0.2)' }}>{num}</span>
+                      <span className="teams-text text-[9px] mt-2 font-black tracking-[0.2em] uppercase transition-colors" style={{ color: isRecommended ? 'rgba(13,242,62,0.8)' : 'rgba(255,255,255,0.1)' }}>TEAMS</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             <button
               onClick={() => setShowTeamCountModal(false)}
-              className="w-full py-3.5 rounded-xl text-xs font-black uppercase tracking-widest bg-white/5 border border-white/10 text-white/40 transition-all active:scale-95 hover:border-primary/30 hover:text-white/60"
+              disabled={isDividing}
+              className="w-full py-3.5 rounded-xl text-xs font-black uppercase tracking-widest bg-white/5 border border-white/10 text-white/40 transition-all active:scale-95 hover:border-primary/30 hover:text-white/60 disabled:opacity-40"
             >
               뒤로가기
             </button>
@@ -833,17 +888,28 @@ const DivisionPage = () => {
 
           {/* ④ 하단 버튼 - 고정 */}
           <div className="px-5 pt-1 pb-10 space-y-2.5 flex-shrink-0">
+            {previousTeams && (
+              <button
+                onClick={() => { setCurrentTeams(previousTeams); setPreviousTeams(null); }}
+                className="w-full flex items-center justify-center gap-2 py-3 rounded-xl font-black text-xs uppercase tracking-widest transition-all active:scale-95 bg-white/5 border border-white/10 text-white/50 hover:border-primary/30 hover:text-white/70"
+              >
+                <span className="material-icons text-base">undo</span>
+                방금 섞기 전으로 되돌리기
+              </button>
+            )}
             <button
               onClick={() => handleDivideTeams(currentTeams.length)}
-              className="w-full flex items-center justify-center gap-2 py-3.5 rounded-xl font-black text-xs uppercase tracking-widest transition-all active:scale-95"
+              disabled={isDividing}
+              className="w-full flex items-center justify-center gap-2 py-3.5 rounded-xl font-black text-xs uppercase tracking-widest transition-all active:scale-95 disabled:opacity-60"
               style={{ backgroundColor: '#0DF23E', color: '#0a150d' }}
             >
-              <span className="material-icons text-lg">autorenew</span>
-              팀 다시 섞기
+              <span className={`material-icons text-lg ${isDividing ? 'animate-spin' : ''}`}>autorenew</span>
+              {isDividing ? '섞는 중...' : '팀 다시 섞기'}
             </button>
             <button
               onClick={() => setShowResultModal(false)}
-              className="w-full py-3.5 rounded-xl text-xs font-black uppercase tracking-widest bg-white/5 border border-white/10 text-white/40 transition-all active:scale-95 hover:border-primary/30 hover:text-white/60"
+              disabled={isDividing}
+              className="w-full py-3.5 rounded-xl text-xs font-black uppercase tracking-widest bg-white/5 border border-white/10 text-white/40 transition-all active:scale-95 hover:border-primary/30 hover:text-white/60 disabled:opacity-40"
             >
               뒤로가기
             </button>
