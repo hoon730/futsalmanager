@@ -11,6 +11,7 @@ import { saveDivisionToSupabase, syncTeammateHistoryToSupabase } from "@/lib/sup
 import { ConfirmModal, FixedTeamModal } from "@/components/modals";
 import { toast } from "@/stores/toastStore";
 import { toFriendlyMessage } from "@/lib/errorMessage";
+import { sortMembersByAttendance } from "@/lib/participantSelection";
 import type { IMember, IFixedTeam } from "@/types";
 
 const TEAM_COLORS = ['#ef4444', '#3b82f6', '#10b981', '#f59e0b'];
@@ -39,20 +40,11 @@ const DivisionPage = () => {
   // 저장 전 재배정(다시 나누기)에서도 직전 결과와 겹치지 않도록 세션 내 누적 회피 페어
   const [sessionAvoidPairs, setSessionAvoidPairs] = useState<Set<string>>(new Set());
 
-  // 참석현황 페이지네이션
-  const [activePage, setActivePage] = useState(0);
-  const scrollRef = useRef<HTMLDivElement>(null);
   const [memberSearch, setMemberSearch] = useState('');
 
   // 팀 결과 스와이퍼
   const [activeTeamPage, setActiveTeamPage] = useState(0);
   const teamScrollRef = useRef<HTMLDivElement>(null);
-
-  // 드래그 스크롤 (마우스)
-  const isDragging = useRef(false);
-  const dragStartX = useRef(0);
-  const dragScrollLeft = useRef(0);
-  const hasDragged = useRef(false);
 
   const isTeamDragging = useRef(false);
   const teamDragStartX = useRef(0);
@@ -177,10 +169,11 @@ const DivisionPage = () => {
     }
   };
 
-  const sortedMembers = useMemo(() => {
-    const list = squad?.members ?? [];
-    return [...list].sort((a, b) => a.name.localeCompare(b.name, ['ko', 'en']));
-  }, [squad?.members]);
+  // 자주 참석한 사람이 위로 (탭해도 순서가 바뀌지 않도록 선택 여부는 정렬에 쓰지 않는다)
+  const sortedMembers = useMemo(
+    () => sortMembersByAttendance(squad?.members ?? [], divisionHistory),
+    [squad?.members, divisionHistory],
+  );
   // 합집합/선택해제 분기에서 사용 — useMemo 와 별개로 squad members 참조
   const members = squad?.members ?? [];
   const sortedMercenaries = useMemo(() => [...mercenaries].sort((a, b) => a.name.localeCompare(b.name, ['ko', 'en'])), [mercenaries]);
@@ -190,63 +183,18 @@ const DivisionPage = () => {
   const totalAttending = attendingCount + attendingMercenaryCount;
   const isAllSelected = members.length > 0 && attendingCount === members.length;
 
-  const ITEMS_PER_PAGE = 6;
-  const playerChunks = useMemo(() => {
-    const chunks = [];
-    for (let i = 0; i < sortedMembers.length; i += ITEMS_PER_PAGE) {
-      chunks.push(sortedMembers.slice(i, i + ITEMS_PER_PAGE));
-    }
-    return chunks;
-  }, [sortedMembers]);
   const filteredMembers = useMemo(() => {
     const q = memberSearch.trim();
     if (!q) return sortedMembers;
     return sortedMembers.filter(m => m.name.includes(q));
   }, [sortedMembers, memberSearch]);
 
-  // ── 참석현황 스크롤/드래그 ──
-  const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
-    const el = e.currentTarget;
-    if (el.clientWidth > 0) setActivePage(Math.round(el.scrollLeft / el.clientWidth));
-  };
-  const handlePageClick = (i: number) => {
-    scrollRef.current?.scrollTo({ left: i * (scrollRef.current.clientWidth), behavior: 'smooth' });
-    setActivePage(i);
-  };
-  const onMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
-    isDragging.current = true;
-    hasDragged.current = false;
-    dragStartX.current = e.pageX - (scrollRef.current?.offsetLeft ?? 0);
-    dragScrollLeft.current = scrollRef.current?.scrollLeft ?? 0;
-  };
-  const onMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!isDragging.current || !scrollRef.current) return;
-    const x = e.pageX - scrollRef.current.offsetLeft;
-    const walk = (x - dragStartX.current) * 1.5;
-    if (Math.abs(walk) > 5) {
-      hasDragged.current = true;
-      e.preventDefault();
-      scrollRef.current.scrollLeft = dragScrollLeft.current - walk;
-    }
-  };
-  const onMouseUp = () => {
-    if (isDragging.current) {
-      const el = scrollRef.current;
-      if (el && hasDragged.current) {
-        const page = Math.round(el.scrollLeft / el.clientWidth);
-        setActivePage(page);
-        el.scrollTo({ left: page * el.clientWidth, behavior: 'smooth' });
-      }
-    }
-    isDragging.current = false;
-  };
-
   const renderMemberCard = (member: IMember) => {
     const isSelected = selectedParticipants.includes(member.id);
     return (
       <div
         key={member.id}
-        onClick={() => { if (!hasDragged.current) toggleParticipant(member.id); }}
+        onClick={() => toggleParticipant(member.id)}
         className="rounded-[1.25rem] p-4 flex items-center justify-between transition-all cursor-pointer border-2"
         style={{
           background: isSelected ? 'rgba(13,242,62,0.08)' : 'rgba(22,38,27,0.8)',
@@ -481,7 +429,7 @@ const DivisionPage = () => {
             <div className="px-6"><p className="text-center text-white/40 py-8">멤버를 추가해주세요</p></div>
           ) : (
             <>
-              {playerChunks.length > 1 && (
+              {members.length > 6 && (
                 <div className="px-6 mb-4 relative">
                   <span className="material-icons absolute left-9 top-1/2 -translate-y-1/2 text-white/20 text-lg pointer-events-none">search</span>
                   <input
@@ -494,55 +442,15 @@ const DivisionPage = () => {
                 </div>
               )}
 
-              {memberSearch.trim() ? (
-                <div className="px-6">
-                  {filteredMembers.length === 0 ? (
-                    <p className="text-center text-white/40 py-8 text-sm">'{memberSearch.trim()}' 검색 결과가 없습니다</p>
-                  ) : (
-                    <div className="grid grid-cols-2 gap-3">
-                      {filteredMembers.map(renderMemberCard)}
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div className="relative">
-                  <div
-                    ref={scrollRef}
-                    onScroll={handleScroll}
-                    onMouseDown={onMouseDown}
-                    onMouseMove={onMouseMove}
-                    onMouseUp={onMouseUp}
-                    onMouseLeave={onMouseUp}
-                    className="flex overflow-x-auto hide-scrollbar snap-x snap-mandatory touch-pan-x cursor-grab active:cursor-grabbing select-none"
-                  >
-                    {playerChunks.map((chunk, chunkIdx) => (
-                      <div key={chunkIdx} className="w-full flex-shrink-0 snap-center px-6">
-                        <div className="grid grid-cols-2 gap-3">
-                          {chunk.map(renderMemberCard)}
-                        </div>
-                      </div>
-                    ))}
+              <div className="px-6">
+                {filteredMembers.length === 0 ? (
+                  <p className="text-center text-white/40 py-8 text-sm">'{memberSearch.trim()}' 검색 결과가 없습니다</p>
+                ) : (
+                  <div className="grid grid-cols-2 gap-3">
+                    {filteredMembers.map(renderMemberCard)}
                   </div>
-
-                  {playerChunks.length > 1 && (
-                    <div className="flex justify-center gap-2 mt-6">
-                      {playerChunks.map((_, i) => (
-                        <button
-                          key={i}
-                          onClick={() => handlePageClick(i)}
-                          aria-label={`${i + 1}페이지로 이동`}
-                          aria-current={activePage === i ? "page" : undefined}
-                          className="h-1.5 rounded-full transition-all duration-300"
-                          style={activePage === i
-                            ? { width: '2rem', backgroundColor: '#0DF23E', boxShadow: '0 0 8px rgba(13,242,62,0.5)' }
-                            : { width: '0.5rem', backgroundColor: 'rgba(255,255,255,0.1)' }
-                          }
-                        />
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
+                )}
+              </div>
             </>
           )}
         </div>
