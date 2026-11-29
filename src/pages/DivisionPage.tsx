@@ -225,7 +225,7 @@ const DivisionPage = () => {
       <div
         key={member.id}
         onClick={() => toggleParticipant(member.id)}
-        className="rounded-[1.25rem] p-4 flex items-center justify-between transition-all cursor-pointer border-2"
+        className="rounded-2xl px-3 py-2.5 flex items-center justify-between transition-all cursor-pointer border-2"
         style={{
           background: isSelected ? 'rgba(13,242,62,0.08)' : 'rgba(22,38,27,0.8)',
           backdropFilter: 'blur(12px)',
@@ -233,12 +233,12 @@ const DivisionPage = () => {
           opacity: isSelected ? 1 : 0.45,
         }}
       >
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-center gap-2.5 min-w-0">
           {member.avatarUrl ? (
-            <img alt={member.name} className="w-10 h-10 rounded-full object-cover border border-white/10" src={member.avatarUrl} />
+            <img alt={member.name} className="w-8 h-8 rounded-full object-cover border border-white/10" src={member.avatarUrl} />
           ) : (
-            <div className="w-10 h-10 rounded-full flex items-center justify-center border border-white/10" style={{ background: 'rgba(13,242,62,0.2)' }}>
-              <span className="text-sm font-bold">{member.name.slice(1)}</span>
+            <div className="w-8 h-8 rounded-full flex items-center justify-center border border-white/10" style={{ background: 'rgba(13,242,62,0.2)' }}>
+              <span className="text-xs font-bold">{member.name.slice(1)}</span>
             </div>
           )}
           <div className="min-w-0">
@@ -483,7 +483,7 @@ const DivisionPage = () => {
                 {filteredMembers.length === 0 ? (
                   <p className="text-center text-white/40 py-8 text-sm">'{memberSearch.trim()}' 검색 결과가 없습니다</p>
                 ) : (
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-2 gap-2">
                     {filteredMembers.map(renderMemberCard)}
                   </div>
                 )}
