@@ -9,7 +9,7 @@ import { useSquadMercenaryStore } from "@/stores/squadMercenaryStore";
 import { divideTeamsWithConstraints, updateTeammateHistory as updateHistory } from "@/lib/teamAlgorithm";
 import { saveDivisionToSupabase, syncTeammateHistoryToSupabase } from "@/lib/supabaseSync";
 import { ConfirmModal, FixedTeamModal } from "@/components/modals";
-import { SelectedParticipantsBar } from "@/components/division/SelectedParticipantsBar";
+import { AddParticipantSheet } from "@/components/division/AddParticipantSheet";
 import { toast } from "@/stores/toastStore";
 import { toFriendlyMessage } from "@/lib/errorMessage";
 import { sortMembersByAttendance, getLastParticipantIds } from "@/lib/participantSelection";
@@ -41,7 +41,7 @@ const DivisionPage = () => {
   // 저장 전 재배정(다시 나누기)에서도 직전 결과와 겹치지 않도록 세션 내 누적 회피 페어
   const [sessionAvoidPairs, setSessionAvoidPairs] = useState<Set<string>>(new Set());
 
-  const [memberSearch, setMemberSearch] = useState('');
+  const [showAddSheet, setShowAddSheet] = useState(false);
 
   // 팀 결과 스와이퍼
   const [activeTeamPage, setActiveTeamPage] = useState(0);
@@ -213,11 +213,11 @@ const DivisionPage = () => {
       },
     });
   };
-  const filteredMembers = useMemo(() => {
-    const q = memberSearch.trim();
-    if (!q) return sortedMembers;
-    return sortedMembers.filter(m => m.name.includes(q));
-  }, [sortedMembers, memberSearch]);
+  // 추가 시트에 보여 줄, 아직 선택하지 않은 정회원 (자주 참석한 순)
+  const candidates = useMemo(
+    () => sortedMembers.filter((m) => !selectedParticipants.includes(m.id)),
+    [sortedMembers, selectedParticipants],
+  );
 
   const renderMemberCard = (member: IMember) => {
     const isSelected = selectedParticipants.includes(member.id);
@@ -459,32 +459,35 @@ const DivisionPage = () => {
             <div className="px-6"><p className="text-center text-white/40 py-8">멤버를 추가해주세요</p></div>
           ) : (
             <>
-              <SelectedParticipantsBar
-                members={selectedMembers}
-                onRemove={toggleParticipant}
-                lastCount={lastParticipantIds.length}
-                onLoadLast={handleLoadLastParticipants}
-              />
-
-              {members.length > 6 && (
-                <div className="px-6 mb-4 relative">
-                  <span className="material-icons absolute left-9 top-1/2 -translate-y-1/2 text-white/20 text-lg pointer-events-none">search</span>
-                  <input
-                    type="text"
-                    value={memberSearch}
-                    onChange={(e) => setMemberSearch(e.target.value)}
-                    placeholder="이름으로 검색"
-                    className="w-full bg-white/5 border border-white/10 rounded-xl pl-11 pr-4 py-3 text-sm text-white placeholder-white/20 outline-none focus:border-primary/50 transition-all"
-                  />
-                </div>
-              )}
+              <div className="px-6 mb-4 flex gap-2">
+                {lastParticipantIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleLoadLastParticipants}
+                    className="flex-1 min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl text-xs font-black text-primary bg-primary/10 border border-primary/20 active:scale-95 transition-all"
+                  >
+                    <span className="material-icons text-sm">history</span>
+                    지난 경기 불러오기 ({lastParticipantIds.length}명)
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowAddSheet(true)}
+                  className="flex-1 min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl text-xs font-black text-white/80 bg-white/5 border border-white/10 active:scale-95 transition-all"
+                >
+                  <span className="material-icons text-sm">person_add</span>
+                  사람 추가
+                </button>
+              </div>
 
               <div className="px-6">
-                {filteredMembers.length === 0 ? (
-                  <p className="text-center text-white/40 py-8 text-sm">'{memberSearch.trim()}' 검색 결과가 없습니다</p>
+                {selectedMembers.length === 0 ? (
+                  <p className="text-center text-white/40 py-8 text-sm">
+                    아직 선택한 사람이 없어요. 지난 경기를 불러오거나 '사람 추가'로 골라주세요
+                  </p>
                 ) : (
                   <div className="grid grid-cols-2 gap-2">
-                    {filteredMembers.map(renderMemberCard)}
+                    {selectedMembers.map(renderMemberCard)}
                   </div>
                 )}
               </div>
@@ -987,6 +990,13 @@ const DivisionPage = () => {
           document.body
         );
       })()}
+
+      <AddParticipantSheet
+        isOpen={showAddSheet}
+        onClose={() => setShowAddSheet(false)}
+        candidates={candidates}
+        onAdd={toggleParticipant}
+      />
 
       {/* Confirm / FixedTeam 모달 */}
       <ConfirmModal
