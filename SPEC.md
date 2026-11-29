@@ -1,6 +1,6 @@
 # Spec: 경기 날 참석자 세팅 간소화 — V1
 
-Status: implemented — 미리보기 확인 대기 (2026-11-29)
+Status: implemented · 배포됨 (2026-11-29, PR #2) — 총무 실사용 반응 대기. 진행 현황은 `docs/progress.md`
 의도 문서: `docs/intent/attendee-setup.md`
 
 ## Objective
