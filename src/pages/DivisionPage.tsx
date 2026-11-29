@@ -41,7 +41,8 @@ const DivisionPage = () => {
   // 저장 전 재배정(다시 나누기)에서도 직전 결과와 겹치지 않도록 세션 내 누적 회피 페어
   const [sessionAvoidPairs, setSessionAvoidPairs] = useState<Set<string>>(new Set());
 
-  const [showAddSheet, setShowAddSheet] = useState(false);
+  // 사람 추가 시트: 열린 순간의 미선택자 id 목록 (null이면 닫힘)
+  const [addSheetIds, setAddSheetIds] = useState<string[] | null>(null);
 
   // 팀 결과 스와이퍼
   const [activeTeamPage, setActiveTeamPage] = useState(0);
@@ -213,11 +214,13 @@ const DivisionPage = () => {
       },
     });
   };
-  // 추가 시트에 보여 줄, 아직 선택하지 않은 정회원 (자주 참석한 순)
-  const candidates = useMemo(
-    () => sortedMembers.filter((m) => !selectedParticipants.includes(m.id)),
-    [sortedMembers, selectedParticipants],
+  // 시트를 연 순간의 미선택자 (자주 참석한 순). 탭해도 행이 사라지지 않도록 열 때 고정한다.
+  const sheetCandidates = useMemo(
+    () => (addSheetIds ? sortedMembers.filter((m) => addSheetIds.includes(m.id)) : []),
+    [sortedMembers, addSheetIds],
   );
+  const openAddSheet = () =>
+    setAddSheetIds(sortedMembers.filter((m) => !selectedParticipants.includes(m.id)).map((m) => m.id));
 
   const renderMemberCard = (member: IMember) => {
     const isSelected = selectedParticipants.includes(member.id);
@@ -472,7 +475,7 @@ const DivisionPage = () => {
                 )}
                 <button
                   type="button"
-                  onClick={() => setShowAddSheet(true)}
+                  onClick={openAddSheet}
                   className="flex-1 min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl text-xs font-black text-white/80 bg-white/5 border border-white/10 active:scale-95 transition-all"
                 >
                   <span className="material-icons text-sm">person_add</span>
@@ -992,10 +995,11 @@ const DivisionPage = () => {
       })()}
 
       <AddParticipantSheet
-        isOpen={showAddSheet}
-        onClose={() => setShowAddSheet(false)}
-        candidates={candidates}
-        onAdd={toggleParticipant}
+        isOpen={addSheetIds !== null}
+        onClose={() => setAddSheetIds(null)}
+        candidates={sheetCandidates}
+        selectedIds={selectedParticipants}
+        onToggle={toggleParticipant}
       />
 
       {/* Confirm / FixedTeam 모달 */}

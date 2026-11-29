@@ -6,13 +6,14 @@ import type { IMember } from "@/types";
 interface IAddParticipantSheetProps {
   isOpen: boolean;
   onClose: () => void;
-  // 아직 선택하지 않은 정회원 (자주 참석한 순)
+  // 시트를 연 순간의 미선택자 목록 (자주 참석한 순). 탭해도 행이 움직이지 않도록 고정된 목록이다.
   candidates: IMember[];
-  onAdd: (id: string) => void;
+  selectedIds: string[];
+  onToggle: (id: string) => void;
 }
 
-// 아래에서 올라오는 시트. 여러 명을 연달아 추가할 수 있도록 탭해도 닫히지 않는다.
-export function AddParticipantSheet({ isOpen, onClose, candidates, onAdd }: IAddParticipantSheetProps) {
+// 아래에서 올라오는 시트. 탭하면 체크가 표시될 뿐 행은 제자리에 남고, 다시 탭하면 취소된다.
+export function AddParticipantSheet({ isOpen, onClose, candidates, selectedIds, onToggle }: IAddParticipantSheetProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
   useFocusTrap(dialogRef, isOpen);
@@ -39,6 +40,7 @@ export function AddParticipantSheet({ isOpen, onClose, candidates, onAdd }: IAdd
     () => (q ? candidates.filter((m) => m.name.includes(q)) : candidates),
     [candidates, q],
   );
+  const addedCount = candidates.filter((m) => selectedIds.includes(m.id)).length;
 
   if (!isOpen) return null;
 
@@ -65,6 +67,9 @@ export function AddParticipantSheet({ isOpen, onClose, candidates, onAdd }: IAdd
         <div className="flex items-center justify-between px-6 pt-5 pb-3">
           <h3 id="add-participant-title" className="text-base font-black text-white">
             사람 추가
+            {addedCount > 0 && (
+              <span className="ml-2 text-xs font-black text-primary">{addedCount}명 추가됨</span>
+            )}
           </h3>
           {/* 첫 포커스가 이 버튼에 가서 폰에서 열자마자 키보드가 올라오지 않는다 */}
           <button
@@ -93,27 +98,34 @@ export function AddParticipantSheet({ isOpen, onClose, candidates, onAdd }: IAdd
           ) : filtered.length === 0 ? (
             <p className="text-center text-white/40 py-8 text-sm">'{q}' 검색 결과가 없습니다</p>
           ) : (
-            filtered.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => onAdd(m.id)}
-                className="w-full min-h-[52px] px-3 flex items-center gap-3 rounded-xl text-left active:bg-white/10 transition-all"
-              >
-                {m.avatarUrl ? (
-                  <img alt={m.name} className="w-8 h-8 rounded-full object-cover border border-white/10" src={m.avatarUrl} />
-                ) : (
-                  <div className="w-8 h-8 rounded-full flex items-center justify-center border border-white/10" style={{ background: "rgba(13,242,62,0.2)" }}>
-                    <span className="text-xs font-bold">{m.name.slice(1)}</span>
-                  </div>
-                )}
-                <span className="flex-1 min-w-0 text-sm font-bold text-white truncate">{m.name}</span>
-                {m.positionKey && (
-                  <span className="text-[10px] text-white/40 font-black uppercase tracking-widest">{m.positionKey}</span>
-                )}
-                <span className="material-icons text-primary text-xl">add_circle_outline</span>
-              </button>
-            ))
+            filtered.map((m) => {
+              const isAdded = selectedIds.includes(m.id);
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => onToggle(m.id)}
+                  aria-pressed={isAdded}
+                  className="w-full min-h-[52px] px-3 flex items-center gap-3 rounded-xl text-left transition-all"
+                  style={isAdded ? { background: "rgba(13,242,62,0.1)" } : undefined}
+                >
+                  {m.avatarUrl ? (
+                    <img alt={m.name} className="w-8 h-8 rounded-full object-cover border border-white/10" src={m.avatarUrl} />
+                  ) : (
+                    <div className="w-8 h-8 rounded-full flex items-center justify-center border border-white/10" style={{ background: "rgba(13,242,62,0.2)" }}>
+                      <span className="text-xs font-bold">{m.name.slice(1)}</span>
+                    </div>
+                  )}
+                  <span className="flex-1 min-w-0 text-sm font-bold text-white truncate">{m.name}</span>
+                  {m.positionKey && (
+                    <span className="text-[10px] text-white/40 font-black uppercase tracking-widest">{m.positionKey}</span>
+                  )}
+                  <span className={`material-icons text-xl ${isAdded ? "text-primary" : "text-white/30"}`}>
+                    {isAdded ? "check_circle" : "radio_button_unchecked"}
+                  </span>
+                </button>
+              );
+            })
           )}
         </div>
       </div>
