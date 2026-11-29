@@ -12,14 +12,14 @@ import { ConfirmModal, FixedTeamModal } from "@/components/modals";
 import { SelectedParticipantsBar } from "@/components/division/SelectedParticipantsBar";
 import { toast } from "@/stores/toastStore";
 import { toFriendlyMessage } from "@/lib/errorMessage";
-import { sortMembersByAttendance } from "@/lib/participantSelection";
+import { sortMembersByAttendance, getLastParticipantIds } from "@/lib/participantSelection";
 import type { IMember, IFixedTeam } from "@/types";
 
 const TEAM_COLORS = ['#ef4444', '#3b82f6', '#10b981', '#f59e0b'];
 const TEAM_NAMES_MAP = ['ALPHA', 'BETA', 'GAMMA', 'DELTA', 'EPSILON'];
 
 const DivisionPage = () => {
-  const { squad, selectedParticipants, toggleParticipant, selectAllParticipants, clearAllParticipants } = useSquadStore();
+  const { squad, selectedParticipants, toggleParticipant, setParticipants, selectAllParticipants, clearAllParticipants } = useSquadStore();
   const { fixedTeams, addFixedTeam, removeFixedTeam } = useFixedTeamStore();
   const { saveDivision, divisionHistory, teammateHistory, updateTeammateHistory: updateStoreHistory } = useDivisionStore();
   const { matches, attendees, matchMercenaries, loadAttendees, loadMatches } = useMatchStore();
@@ -189,6 +189,30 @@ const DivisionPage = () => {
     () => sortedMembers.filter((m) => selectedParticipants.includes(m.id)),
     [sortedMembers, selectedParticipants],
   );
+  // 지난 경기 참가자 (정회원, 현재 명단에 있는 사람만)
+  const lastParticipantIds = useMemo(
+    () => getLastParticipantIds(divisionHistory, sortedMembers.map((m) => m.id)),
+    [divisionHistory, sortedMembers],
+  );
+  const applyLastParticipants = () => {
+    setParticipants(lastParticipantIds);
+    toast(`지난 경기 참가자 ${lastParticipantIds.length}명을 불러왔어요`, 'info');
+  };
+  const handleLoadLastParticipants = () => {
+    if (selectedParticipants.length === 0) {
+      applyLastParticipants();
+      return;
+    }
+    setConfirmModal({
+      isOpen: true,
+      title: '지난 경기 불러오기',
+      message: `현재 선택한 ${selectedParticipants.length}명을 지난 경기 참가자 ${lastParticipantIds.length}명으로 바꿀까요?`,
+      onConfirm: () => {
+        setConfirmModal((prev) => ({ ...prev, isOpen: false }));
+        applyLastParticipants();
+      },
+    });
+  };
   const filteredMembers = useMemo(() => {
     const q = memberSearch.trim();
     if (!q) return sortedMembers;
@@ -435,7 +459,12 @@ const DivisionPage = () => {
             <div className="px-6"><p className="text-center text-white/40 py-8">멤버를 추가해주세요</p></div>
           ) : (
             <>
-              <SelectedParticipantsBar members={selectedMembers} onRemove={toggleParticipant} />
+              <SelectedParticipantsBar
+                members={selectedMembers}
+                onRemove={toggleParticipant}
+                lastCount={lastParticipantIds.length}
+                onLoadLast={handleLoadLastParticipants}
+              />
 
               {members.length > 6 && (
                 <div className="px-6 mb-4 relative">

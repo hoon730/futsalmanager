@@ -14,6 +14,7 @@ interface ISquadStore {
   removeMember: (id: string) => void;
   updateMember: (id: string, updates: Partial<IMember>) => void;
   toggleParticipant: (id: string) => void;
+  setParticipants: (ids: string[]) => void;
   selectAllParticipants: () => void;
   clearAllParticipants: () => void;
   clearAllData: () => void;
@@ -82,6 +83,8 @@ export const useSquadStore = create<ISquadStore>()((set) => ({
         ? state.selectedParticipants.filter((pid) => pid !== id)
         : [...state.selectedParticipants, id],
     })),
+
+  setParticipants: (ids) => set({ selectedParticipants: ids }),
 
   selectAllParticipants: () =>
     set((state) => ({

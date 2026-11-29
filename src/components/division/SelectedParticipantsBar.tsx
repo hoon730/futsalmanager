@@ -3,10 +3,13 @@ import type { IMember } from "@/types";
 interface ISelectedParticipantsBarProps {
   members: IMember[];
   onRemove: (id: string) => void;
+  // 지난 경기 참가자 수 (0이면 불러오기 버튼을 숨긴다)
+  lastCount: number;
+  onLoadLast: () => void;
 }
 
 // 선택된 정회원을 칩으로 보여 주고, 탭하면 선택을 해제한다.
-export function SelectedParticipantsBar({ members, onRemove }: ISelectedParticipantsBarProps) {
+export function SelectedParticipantsBar({ members, onRemove, lastCount, onLoadLast }: ISelectedParticipantsBarProps) {
   return (
     <div
       className="mx-6 mb-4 rounded-2xl p-3"
@@ -30,6 +33,17 @@ export function SelectedParticipantsBar({ members, onRemove }: ISelectedParticip
             </button>
           ))}
         </div>
+      )}
+
+      {lastCount > 0 && (
+        <button
+          type="button"
+          onClick={onLoadLast}
+          className="mt-3 w-full min-h-[40px] flex items-center justify-center gap-2 rounded-xl text-xs font-black text-primary bg-primary/10 border border-primary/20 active:scale-95 transition-all"
+        >
+          <span className="material-icons text-sm">history</span>
+          지난 경기 참가자 불러오기 ({lastCount}명)
+        </button>
       )}
     </div>
   );
