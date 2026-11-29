@@ -9,6 +9,7 @@ import { useSquadMercenaryStore } from "@/stores/squadMercenaryStore";
 import { divideTeamsWithConstraints, updateTeammateHistory as updateHistory } from "@/lib/teamAlgorithm";
 import { saveDivisionToSupabase, syncTeammateHistoryToSupabase } from "@/lib/supabaseSync";
 import { ConfirmModal, FixedTeamModal } from "@/components/modals";
+import { SelectedParticipantsBar } from "@/components/division/SelectedParticipantsBar";
 import { toast } from "@/stores/toastStore";
 import { toFriendlyMessage } from "@/lib/errorMessage";
 import { sortMembersByAttendance } from "@/lib/participantSelection";
@@ -183,6 +184,11 @@ const DivisionPage = () => {
   const totalAttending = attendingCount + attendingMercenaryCount;
   const isAllSelected = members.length > 0 && attendingCount === members.length;
 
+  // 선택된 정회원 (목록과 같은 순서)
+  const selectedMembers = useMemo(
+    () => sortedMembers.filter((m) => selectedParticipants.includes(m.id)),
+    [sortedMembers, selectedParticipants],
+  );
   const filteredMembers = useMemo(() => {
     const q = memberSearch.trim();
     if (!q) return sortedMembers;
@@ -429,6 +435,8 @@ const DivisionPage = () => {
             <div className="px-6"><p className="text-center text-white/40 py-8">멤버를 추가해주세요</p></div>
           ) : (
             <>
+              <SelectedParticipantsBar members={selectedMembers} onRemove={toggleParticipant} />
+
               {members.length > 6 && (
                 <div className="px-6 mb-4 relative">
                   <span className="material-icons absolute left-9 top-1/2 -translate-y-1/2 text-white/20 text-lg pointer-events-none">search</span>
